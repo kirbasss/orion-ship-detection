@@ -1,0 +1,87 @@
+.header { border-bottom: 1px solid var(--line); background: var(--surface); }
+.bar {
+  width: min(1200px, 92%);
+  height: 76px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 750;
+  font-size: 26px;
+  letter-spacing: -1px;
+  margin-right: auto;
+  color: var(--ink);
+  svg { color: var(--blue); }
+}
+.reportButton {
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 10px 16px;
+  &:hover { background: var(--soft); border-color: var(--accent-line); }
+}
+.profile {
+  font-size: 14px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 32vw;
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+.logout { background: transparent; padding: 10px; color: var(--muted); &:hover {background:var(--soft)} }
+.report, .notice {
+  padding: 22px 26px 26px;
+  display: grid;
+  gap: 18px;
+  p, small { color: var(--muted); line-height: 1.55; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+  input { border: 1px solid var(--outline); border-radius: 9px; font: inherit; padding: 10px; width: 100%; background: var(--surface); color: var(--ink); }
+  button { min-height: 46px; }
+  strong { overflow-wrap: anywhere; }
+  [role=alert] { color: var(--danger); }
+}
+.recipient {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--info);
+  background: var(--accent-soft);
+  padding: 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.notice { text-align: center; svg { color: var(--ok); margin: 6px auto 0; } }
+@media(max-width:650px) {
+  .bar { height: 64px; gap: 10px; }
+  .profile { display: none; }
+  .brand { font-size: 23px; }
+  .reportButton { padding: 8px 12px; }
+}
+
+.themeButton {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  background: transparent;
+  color: var(--muted);
+
+  &:hover { background: var(--soft); color: var(--ink); }
+  :global([data-theme="dark"]) & {
+    color: #ffcf62;
+    svg { fill: #ffcc4130; }
+  }
+}
+
+@media (max-width: 450px) {
+  .bar { gap: 6px; }
+  .themeButton, .logout { width: 36px; height: 36px; padding: 6px; }
+  .reportButton { padding: 8px 10px; }
+}
