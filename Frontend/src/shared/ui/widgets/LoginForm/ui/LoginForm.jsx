@@ -3,10 +3,13 @@ import { Formik, Form, Field } from "formik";
 import * as Yup from "yup";
 import { Link, useNavigate } from "react-router-dom";
 import * as classes from "@/shared/ui/widgets/LoginForm/ui/LoginForm.module.scss";
+import { useUser } from "@/shared/lib/context/UserContext";
 
 const LoginForm = () => {
   const navigate = useNavigate();
-  
+  const { updateUserEmail } = useUser();
+  const URL = import.meta.env.VITE_API_BASE_URL ?? "";
+
   const initialValues = {
     email: "",
     password: "",
@@ -24,18 +27,19 @@ const LoginForm = () => {
 
   const handleSubmit = async (values, { setSubmitting, setErrors }) => {
     try {
-      const response = await fetch("/auth/login", {
+      const response = await fetch(`${URL}/core/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
+        credentials: "include",
         body: JSON.stringify(values),
       });
-  
+
       const data = await response.json();
-  
+
       if (response.ok) {
-        console.log("Successful authorization:", data);
+        updateUserEmail(values.email);
         navigate("/home");
       } else if (response.status === 403) {
         setErrors({ password: "User not verified" });
@@ -53,7 +57,7 @@ const LoginForm = () => {
       setSubmitting(false);
     }
   };
-  
+
   return (
     <Formik
       initialValues={initialValues}
@@ -76,9 +80,8 @@ const LoginForm = () => {
               className={classes.form__input}
             />
 
-
             {(errors.email && touched.email) || (errors.password && touched.password) ? (
-              <div className={classes.form__errors}>
+              <div>
                 {errors.email && touched.email && (
                   <div className={classes.error__message}>{errors.email}</div>
                 )}

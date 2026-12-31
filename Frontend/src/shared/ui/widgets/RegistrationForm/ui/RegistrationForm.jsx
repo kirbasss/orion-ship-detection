@@ -8,6 +8,8 @@ const RegistrationForm = () => {
   const navigate = useNavigate();
   const [serverError, setServerError] = useState("");
 
+  const URL = import.meta.env.VITE_API_BASE_URL ?? "";
+
   const initialValues = {
     email: "",
     password: "",
@@ -24,17 +26,18 @@ const RegistrationForm = () => {
   });
 
   const handleSubmit = async (values, { setSubmitting }) => {
-    setServerError(""); 
+    setServerError("");
 
     try {
-      const response = await fetch("/user", {
+      const response = await fetch(`${URL}/core/user`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(values),
       });
 
       if (response.status === 201) {
-        navigate("/confirm", { state: { email } }); 
+        navigate("/confirm", { state: { email: values.email } });
       } else if (response.status === 409) {
         const data = await response.json();
         setServerError(data.detail?.[0] || "User already exists");
@@ -79,7 +82,7 @@ const RegistrationForm = () => {
             />
 
             {(errors.email && touched.email) || (errors.password && touched.password) ? (
-              <div className={classes.form__errors}>
+              <div>
                 {errors.email && touched.email && (
                   <div className={classes.error__message}>{errors.email}</div>
                 )}
@@ -91,7 +94,7 @@ const RegistrationForm = () => {
 
             {/* Отображение ошибки от сервера, если есть */}
             {serverError && (
-              <div className={classes.form__errors}>
+              <div>
                 <div className={classes.error__message}>{serverError}</div>
               </div>
             )}
