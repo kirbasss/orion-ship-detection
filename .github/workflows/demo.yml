@@ -32,3 +32,15 @@ jobs:
           path: demo
       - uses: actions/deploy-pages@v5
         id: deployment
+      - name: Verify the published demo
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsSL --max-time 10 "$PAGE_URL" -o "$RUNNER_TEMP/index.html" &&
+               cmp demo/index.html "$RUNNER_TEMP/index.html"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
