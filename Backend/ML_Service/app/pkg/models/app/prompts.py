@@ -68,5 +68,6 @@ class RawPromptMessage(BasePrompt):
 
 
 class ResultPromptMessage(BasePrompt):
+    inference: dict
     id: UUID = PromptFields.id
     result_key: str = PromptFields.file_key

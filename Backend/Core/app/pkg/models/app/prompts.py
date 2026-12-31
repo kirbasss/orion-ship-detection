@@ -117,6 +117,7 @@ class PresignedPostResponse(BaseModel):
 
 
 class ConfirmPromptRequest(BasePrompt):
+    source_name: Optional[str] = Field(None, max_length=255)
     key_path: str = PromptFields.file_key
 
 
@@ -197,6 +198,7 @@ class ValidatePromptPath(BasePrompt):
 
 # Commands - SQL
 class CreatePromptCommand(BasePrompt):
+    source_name: Optional[str] = Field(None, max_length=255)
     user_id: PositiveInt = PromptFields.user_id
     prompt_id: str = PromptFields.prompt_id
     raw_key: str = PromptFields.file_key
@@ -229,6 +231,8 @@ class ReadPromptWithFilters(BasePrompt):
 
 
 class Prompt(BasePrompt):
+    inference: Optional[dict] = None
+    source_name: Optional[str] = Field(None, max_length=255)
     id: UUID = PromptFields.id
     user_id: PositiveInt = PromptFields.user_id
     prompt_id: str = PromptFields.prompt_id

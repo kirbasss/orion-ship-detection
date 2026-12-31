@@ -38,6 +38,7 @@ class PromptService:
                 cmd=UpdatePromptStatusCommand(
                     id=message.id,
                     result_key=message.result_key,
+                    inference=message.inference,
                     status=PromptStatus.success,
                 ),
             )

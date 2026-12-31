@@ -115,6 +115,7 @@ async def generate_s3_presigned_get(
     status_code=status.HTTP_202_ACCEPTED,
     description="Generate pdf report and send to email",
 )
+@with_errors(PromptNotFound)
 @inject
 async def send_report(
     req: SendPromptReportRequest,

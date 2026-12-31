@@ -1,3 +1,4 @@
+from psycopg2.extras import Json
 from app.internal.repository.postgresql.connection import get_connection
 from app.internal.repository.postgresql.handlers.collect_response import (
     collect_response,
@@ -12,6 +13,7 @@ class PromptRepository(Repository):
         q = """
             UPDATE prompts
             SET
+                inference = %(inference)s,
                 result_key = %(result_key)s,
                 status = %(status)s,
                 updated_at = NOW()
@@ -21,5 +23,8 @@ class PromptRepository(Repository):
                 result_key, status, created_at, updated_at;
         """
         async with get_connection() as cur:
-            await cur.execute(q, cmd.to_dict())
+            params = cmd.to_dict()
+            if cmd.inference is not None:
+                params["inference"] = Json(cmd.inference)
+            await cur.execute(q, params)
             return await cur.fetchone()

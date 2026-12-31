@@ -68,12 +68,14 @@ class BasePrompt(BaseModel):
 
 # Commands - SQL
 class UpdatePromptStatusCommand(BasePrompt):
+    inference: Optional[dict] = None
     id: UUID = PromptFields.id
     result_key: Optional[str] = PromptFields.file_key
     status: PromptStatus = PromptFields.status
 
 
 class Prompt(BasePrompt):
+    inference: Optional[dict] = None
     id: UUID = PromptFields.id
     user_id: PositiveInt = PromptFields.user_id
     prompt_id: str = PromptFields.prompt_id
@@ -91,5 +93,6 @@ class RawPromptMessage(BasePrompt):
 
 
 class ResultPromptMessage(BasePrompt):
+    inference: Optional[dict] = None
     id: UUID = PromptFields.id
     result_key: str = PromptFields.file_key

@@ -3,7 +3,6 @@ import os
 from typing import Optional
 
 import cv2
-import numpy as np
 from app.pkg.clients.rabbitmq.producer import RabbitMQProducer
 from app.pkg.clients.s3.prompter import S3PrompterClient
 from app.pkg.logger import get_logger
@@ -50,7 +49,7 @@ class ImageProcessor:
         raw_image = await self.s3_prompter_client.download_image(data.raw_key)
 
         # Processing with ML model
-        result_image = self.__get_result(raw_image)
+        result_image, inference = self.__get_result(raw_image)
 
         # S3 interaction
         link = self.s3_prompter_client.parse_path(data.raw_key)
@@ -68,18 +67,36 @@ class ImageProcessor:
             message=ResultPromptMessage(
                 id=data.id,
                 result_key=result_link.key_path,
+                inference=inference,
             ),
             queue_name=self.results_queue_name,
         )
 
-    def __get_result(self, raw_image: bytes) -> bytes:
-        image_np = np.array(Image.open(io.BytesIO(raw_image)).convert("RGB"))
-
-        results = self.model.predict(image_np)
-        result_image = results[0].plot(show=False)
-        result_image_rgb = cv2.cvtColor(result_image, cv2.COLOR_BGR2RGB)
-
-        success, encoded_image = cv2.imencode(".png", result_image_rgb)
+    def __get_result(self, raw_image: bytes) -> tuple[bytes, dict]:
+        with Image.open(io.BytesIO(raw_image)) as image:
+            # Match the square padding used for the mixed-size validation batch.
+            result = self.model.predict(
+                image.convert("RGB"),
+                imgsz=640,
+                conf=0.25,
+                iou=0.5,
+                rect=False,
+            )[0]
+        success, encoded_image = cv2.imencode(".png", result.plot(show=False))
         if not success:
             raise Exception("Image encoding failed")
-        return encoded_image.tobytes()
+        detections = []
+        boxes = result.obb if result.obb is not None else result.boxes
+        if boxes is not None:
+            for box in boxes.cpu():
+                detections.append({
+                    "label": result.names[int(box.cls.item())],
+                    "confidence": round(box.conf.item(), 5),
+                    "corners": box.xyxyxyxyn[0].tolist() if result.obb is not None else None,
+                })
+        return encoded_image.tobytes(), {
+            "model": self.model.model.yaml.get("yaml_file", os.path.basename(self.model_local_path)),
+            "width": result.orig_shape[1],
+            "height": result.orig_shape[0],
+            "detections": detections,
+        }

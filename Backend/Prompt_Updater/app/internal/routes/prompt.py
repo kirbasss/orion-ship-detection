@@ -20,6 +20,6 @@ async def refresh_prompt_status(
     await ws_manager.connect(user.id, websocket)
     try:
         while True:
-            pass
+            await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect(user.id, websocket)

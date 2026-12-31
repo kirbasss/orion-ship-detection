@@ -19,6 +19,7 @@ from app.pkg.models import (
     RawPromptMessage,
     ReadPromptCommand,
     ReadPromptPageCommand,
+    ReadPromptWithFilters,
     SendPromptReportRequest,
 )
 from app.pkg.models.exceptions import (
@@ -87,6 +88,7 @@ class PromptService:
                     user_id=link.user_id,
                     prompt_id=link.prompt_id,
                     raw_key=link.key_path,
+                    source_name=request.source_name,
                 ),
             )
             await self.producer.publish_message(
@@ -133,7 +135,7 @@ class PromptService:
     ):
         prompts = []
         for prompt in request.prompts:
-            if prompt.status in (PromptStatus.pending.value, PromptStatus.success.value):
+            if prompt.status == PromptStatus.pending.value:
                 link = self.s3_prompter_client.get_prompt_link(
                     user_id=active_user.id,
                     prompt_id=prompt.prompt_id,
@@ -164,6 +166,19 @@ class PromptService:
         request: SendPromptReportRequest,
         active_user: ActiveUser,
     ):
+        try:
+            await self.prompt_repository.read_with_filters(
+                cmd=ReadPromptWithFilters(
+                    user_id=active_user.id,
+                    status=PromptStatus.success.value,
+                    start_time=request.start_time,
+                    end_time=request.end_time,
+                    limit=1,
+                ),
+            )
+        except EmptyResult as exc:
+            raise PromptNotFound from exc
+
         self.prompt_tasks.generate_and_send_report.delay(
             user_id=active_user.id,
             email=active_user.email,

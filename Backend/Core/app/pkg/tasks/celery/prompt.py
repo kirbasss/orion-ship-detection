@@ -91,12 +91,10 @@ class PromptTasks:
             if not report:
                 raise ValueError("PDF is empty")
 
-            logger.error("Trying to send report to %s", email)
             await email_client.send_report_about_prompts(
                 to_email=email,
                 file=report,
             )
-            logger.error("Report was sent to %s", email)
         except EmptyResult:
             logger.error(
                 "Prompts not found for user %s:",

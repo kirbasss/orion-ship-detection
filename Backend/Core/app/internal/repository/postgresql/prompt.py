@@ -17,15 +17,16 @@ class PromptRepository(Repository):
     @collect_response
     async def create(self, cmd: CreatePromptCommand) -> Prompt:
         q = """
-            INSERT INTO prompts(user_id, prompt_id, raw_key)
+            INSERT INTO prompts(user_id, prompt_id, raw_key, source_name)
             VALUES (
                 %(user_id)s,
                 %(prompt_id)s,
-                %(raw_key)s
+                %(raw_key)s,
+                %(source_name)s
             )
             RETURNING
                 id, user_id, prompt_id, raw_key,
-                result_key, status, created_at, updated_at;
+                result_key, status, created_at, updated_at, source_name, inference;
         """
         async with get_connection() as cur:
             await cur.execute(q, cmd.to_dict())
@@ -42,7 +43,7 @@ class PromptRepository(Repository):
             WHERE id = %(id)s
             RETURNING
                 id, user_id, prompt_id, raw_key,
-                result_key, status, created_at, updated_at;
+                result_key, status, created_at, updated_at, source_name, inference;
         """
         async with get_connection() as cur:
             await cur.execute(q, cmd.to_dict())
@@ -53,7 +54,7 @@ class PromptRepository(Repository):
         q = """
         SELECT
             id, user_id, prompt_id, raw_key,
-            result_key, status, created_at, updated_at
+            result_key, status, created_at, updated_at, source_name, inference
         FROM prompts
         WHERE user_id = %(user_id)s
         ORDER BY created_at DESC, id DESC
@@ -68,7 +69,7 @@ class PromptRepository(Repository):
         q = """
             SELECT
                 id, user_id, prompt_id, raw_key,
-                result_key, status, created_at, updated_at
+                result_key, status, created_at, updated_at, source_name, inference
             FROM prompts
             WHERE
                 user_id = %(user_id)s AND
@@ -85,7 +86,7 @@ class PromptRepository(Repository):
         query = """
             SELECT
                 id, user_id, prompt_id, raw_key,
-                result_key, status, created_at, updated_at
+                result_key, status, created_at, updated_at, source_name, inference
             FROM prompts
             WHERE user_id = %(user_id)s
         """
