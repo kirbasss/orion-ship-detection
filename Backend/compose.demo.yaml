@@ -1,0 +1,210 @@
+name: orion-local
+
+x-settings: &settings
+  API__LOGGER__LEVEL: INFO
+  API__LOGGER__FOLDER_PATH: /tmp/logs
+  API__HOST: api
+  API__PORT: 5000
+  API__X_ACCESS_TOKEN: ${API__X_ACCESS_TOKEN:?}
+  JWT__SECRET_KEY: ${JWT_SECRET_KEY:?}
+  POSTGRES__HOST: db
+  POSTGRES__PORT: 5432
+  POSTGRES__USER: ${POSTGRES__USER:?}
+  POSTGRES__PASSWORD: ${POSTGRES__PASSWORD:?}
+  POSTGRES__DATABASE_NAME: ${POSTGRES__DATABASE_NAME:?}
+  REDIS__HOST: redis
+  REDIS__PASSWORD: ${REDIS__PASSWORD:?}
+  SMTP__HOST: mail
+  SMTP__PORT: 1025
+  SMTP__USE_TLS: "false"
+  SMTP__USERNAME: local@example.com
+  SMTP__PASSWORD: local
+  S3__URL: ${S3__URL:-http://s3:9000}
+  S3__REQUESTER_USER_NAME: ${MINIO__REQUESTER_USER_NAME:?}
+  S3__REQUESTER_USER_PASSWORD: ${MINIO__REQUESTER_USER_PASSWORD:?}
+  RABBIT__HOST: ${RABBIT__HOST:?}
+  RABBIT__PORT: ${RABBIT__PORT:?}
+  RABBIT__VIRTUAL_HOST: ${RABBIT__VIRTUAL_HOST:?}
+  RABBIT__USER: ${RABBIT__USER:?}
+  RABBIT__PASSWORD: ${RABBIT__PASSWORD:?}
+  RABBIT__DLX_EXCHANGE_NAME: ${RABBIT__DLX_EXCHANGE_NAME:?}
+  RABBIT__DLQ_NAME: ${RABBIT__DLQ_NAME:?}
+  RABBIT__DLQ_ROUTING_KEY: ${RABBIT__DLQ_ROUTING_KEY:?}
+
+x-core: &core
+  image: orion-local-api
+  build:
+    context: .
+    dockerfile: local.Dockerfile
+    target: api
+  environment: *settings
+  volumes:
+    - ./Core:/srv:ro
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES__DATABASE_NAME:?}
+      POSTGRES_USER: ${POSTGRES__USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES__PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      retries: 30
+  rabbit:
+    volumes: [rabbit:/var/lib/rabbitmq]
+    image: rabbitmq:3.10.7-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT__USER:?}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT__PASSWORD:?}
+      RABBITMQ_DEFAULT_VHOST: ${RABBIT__VIRTUAL_HOST:?}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      retries: 30
+  redis:
+    image: redis:7.4.2
+    environment:
+      REDIS_PASSWORD: ${REDIS__PASSWORD:?}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+  mail:
+    image: axllent/mailpit:latest
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
+  s3:
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    environment: &storage-root
+      MINIO_ROOT_USER: ${MINIO__ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO__ROOT_PASSWORD:?}
+    volumes:
+      - objects:/data
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:9000/minio/health/ready]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:${MINIO__CONSOLE_PORT:-9001}:9001"
+      - "127.0.0.1:${API__PORT:-5000}:5000"
+  storage-init:
+    image: orion-local-storage-init
+    build:
+      context: .
+      dockerfile: local.Dockerfile
+      target: storage
+    environment:
+      <<: *storage-root
+      MINIO__ML_USER_NAME: ${MINIO__ML_USER_NAME:?}
+      MINIO__ML_USER_PASSWORD: ${MINIO__ML_USER_PASSWORD:?}
+      MINIO__REQUESTER_USER_NAME: ${MINIO__REQUESTER_USER_NAME:?}
+      MINIO__REQUESTER_USER_PASSWORD: ${MINIO__REQUESTER_USER_PASSWORD:?}
+    volumes:
+      - ./minio-init.sh:/init.sh:ro
+    depends_on:
+      s3: {condition: service_healthy}
+    command: ["sh /init.sh"]
+  init:
+    <<: *core
+    depends_on:
+      db: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+      storage-init: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+    command:
+      - sh
+      - -ec
+      - |
+        python -m scripts.migrate
+        python scripts/init_rabbit.py
+  api:
+    <<: *core
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/docs', timeout=3)"]
+      interval: 10s
+      start_interval: 2s
+      start_period: 60s
+      timeout: 5s
+      retries: 5
+    network_mode: service:s3
+    environment:
+      <<: *settings
+      S3__URL: ${S3__PUBLIC_URL:-http://127.0.0.1:9000}
+    depends_on:
+      init: {condition: service_completed_successfully}
+    command: uvicorn app:create_app --factory --host 0.0.0.0 --port 5000
+  celery:
+    <<: *core
+    depends_on:
+      init: {condition: service_completed_successfully}
+    command: celery -A app.pkg.tasks.celery.celery_app worker -I app.pkg.tasks.celery.email,app.pkg.tasks.celery.prompt --concurrency 1 --loglevel warning
+  updater:
+    <<: *core
+    volumes:
+      - ./Prompt_Updater:/srv:ro
+    depends_on:
+      init: {condition: service_completed_successfully}
+    command: uvicorn app:create_app --factory --host 0.0.0.0 --port 5000
+    ports: ["127.0.0.1:5001:5000"]
+  frontend:
+    image: node:22-alpine
+    working_dir: /frontend
+    volumes:
+      - ../Frontend:/source:ro
+      - ../Frontend/src:/frontend/src:ro
+      - ../demo/index.html:/frontend/public/demo/index.html:ro
+      - npm-cache:/root/.npm
+    environment:
+      ORION_API_URL: http://s3:5000
+    ports: ["127.0.0.1:${FRONTEND_PORT:-5173}:5173"]
+    depends_on:
+      api: {condition: service_healthy}
+    command: sh -ec 'cp -r /source/public /source/*.js /source/*.json /source/index.html . && npm ci --no-audit --no-fund --prefer-offline && npm run dev -- --host 0.0.0.0'
+  inference-test:
+    profiles: [test]
+    image: orion-local-api
+    network_mode: service:s3
+    depends_on:
+      api: {condition: service_healthy}
+      worker: {condition: service_started}
+      updater: {condition: service_started}
+      celery: {condition: service_started}
+    entrypoint: [python, -u, /test_inference.py]
+    volumes:
+      - ./test_inference.py:/test_inference.py:ro
+      - ../Ship Detection/test_images:/images:ro
+      - ../Ship Detection/backend_results:/output
+  worker:
+    image: orion-local-worker
+    build:
+      context: .
+      dockerfile: local.Dockerfile
+      target: worker
+    depends_on:
+      init: {condition: service_completed_successfully}
+    environment:
+      <<: *settings
+      S3__RESULTER_USER_NAME: ${MINIO__ML_USER_NAME:?}
+      S3__RESULTER_USER_PASSWORD: ${MINIO__ML_USER_PASSWORD:?}
+      ML_MODEL__LOCAL_PATH_DIR: "${ML_MODEL__LOCAL_PATH_DIR:-/weights}"
+      ML_MODEL__S3_KEY_PATH: "${ML_MODEL__S3_KEY_PATH:-best.pt}"
+      ML_MODEL__DOWNLOAD: "${ML_MODEL__DOWNLOAD:-false}"
+    command: python -m app.internal.run
+    volumes:
+      - ./ML_Service:/srv:ro
+      - type: bind
+        source: ${ORION_WEIGHTS:-../Ship Detection/best.pt}
+        target: ${ML_MODEL__LOCAL_PATH_DIR:-/weights}/${ML_MODEL__S3_KEY_PATH:-best.pt}
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  objects:
+  rabbit:
+  npm-cache:
+  db:

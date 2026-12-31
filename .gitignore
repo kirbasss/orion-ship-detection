@@ -1,0 +1,10 @@
+/yolo11s_obb_3.pt
+Ship Detection/
+
+# Keep local training inputs and bulk model predictions out of Git.
+img/*
+!img/demo/
+!img/metrics/
+
+# The standalone demo embeds the three source images.
+demo/*.png

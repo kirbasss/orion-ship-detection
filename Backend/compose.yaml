@@ -1,0 +1,39 @@
+name: orion-local
+
+x-smtp: &smtp
+  SMTP__HOST: "${SMTP__HOST:?}"
+  SMTP__PORT: "${SMTP__PORT:?}"
+  SMTP__USERNAME: "${SMTP__USERNAME:?}"
+  SMTP__PASSWORD: "${SMTP__PASSWORD:?}"
+  SMTP__USE_TLS: "${SMTP__USE_TLS:?}"
+
+services:
+  db:
+    extends: {file: compose.demo.yaml, service: db}
+  rabbit:
+    extends: {file: compose.demo.yaml, service: rabbit}
+  redis:
+    extends: {file: compose.demo.yaml, service: redis}
+  s3:
+    extends: {file: compose.demo.yaml, service: s3}
+  storage-init:
+    extends: {file: compose.demo.yaml, service: storage-init}
+  init:
+    extends: {file: compose.demo.yaml, service: init}
+  api:
+    extends: {file: compose.demo.yaml, service: api}
+    environment: *smtp
+  celery:
+    extends: {file: compose.demo.yaml, service: celery}
+    environment: *smtp
+  updater:
+    extends: {file: compose.demo.yaml, service: updater}
+  frontend:
+    extends: {file: compose.demo.yaml, service: frontend}
+  worker:
+    extends: {file: compose.demo.yaml, service: worker}
+volumes:
+  objects:
+  rabbit:
+  npm-cache:
+  db:
